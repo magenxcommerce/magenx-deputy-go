@@ -362,11 +362,14 @@ func (d *StackDeployer) prepareRelease(ctx context.Context, tag, name, artifactD
 	if err != nil {
 		return "", err
 	}
+	// placed is the release dir once the staging dir moved there: "return "", err" clears releaseDir before
+	// this runs, so the cleanup cannot use it
+	var placed string
 	defer func() {
 		if err != nil {
 			_ = os.RemoveAll(stagingDir)
-			if releaseDir != "" {
-				_ = os.RemoveAll(releaseDir)
+			if placed != "" {
+				_ = os.RemoveAll(placed)
 			}
 			releaseDir = ""
 		}
@@ -415,7 +418,7 @@ func (d *StackDeployer) prepareRelease(ctx context.Context, tag, name, artifactD
 	if err := os.Rename(stagingDir, target); err != nil {
 		return "", fmt.Errorf("move release into place: %w", err)
 	}
-	releaseDir = target
+	releaseDir, placed = target, target
 	if err := writeReleaseFile(d.run.ID, releaseDir, tag); err != nil {
 		return "", err
 	}
