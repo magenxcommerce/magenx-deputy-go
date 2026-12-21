@@ -170,6 +170,24 @@ systemctl enable --now magenx-deputy-go
 Flags: `-tag` (default `production`), `-stack-tag`, `-code-tag`, `-skip-stack`, `-skip-code`, and `-confirm mariadb,...`
 for image changes of `confirm_services` on a server that already runs a stack. Exit status 0 on success.
 
+## Compose
+
+`magenx-deputy-go compose` runs `docker compose` on the deployed stack the way the stack deploys run it: project
+`stack.project_name`, the release `<stack.dir>/current` points to as project directory, `stack.compose_files` plus
+the lock file, `stack.env_files` and `stack.profiles`. For people on the server and for the code deploy
+commands, which then need no compose flags of their own:
+
+```bash
+magenx-deputy-go compose ps
+magenx-deputy-go compose run --rm magento cache:flush
+# arguments that start with - (compose's own global flags) after --
+magenx-deputy-go compose -config /etc/magenx-deputy-go/config.yaml -- --profile adminer up -d adminer
+```
+
+The process is replaced by `docker compose` (`stack.docker_binary`): its terminal, signals and exit status. It takes
+no deploy lock, so deploy commands can call it while their deploy holds the lock. Flags: `-config` (default
+`/etc/magenx-deputy-go/config.yaml`). It fails without `stack.enabled` or before the first stack deploy.
+
 ## Code deploys
 
 1. checks the version (one path element) and the layer digest
@@ -344,7 +362,10 @@ deploy:
   commands_run_as: root
   allow_root_commands: true
   pre_switch_commands:
-    - docker compose -p mystore -f /opt/mystore/stack/current/docker-compose.yml run --rm --no-deps -w {release_dir} magento setup:upgrade --keep-generated
+    - magenx-deputy-go compose run --rm --no-deps -T -w {release_dir} magento setup:upgrade --keep-generated
 ```
+
+[`magenx-deputy-go compose`](#compose) adds the project, compose files, lock file and env files of the deployed
+stack. The commands' clean `PATH` has `/usr/local/sbin`, where `make install` puts it.
 
 Root commands run with the same rights as the stack commands (`stack.run_as` empty): the docker socket.

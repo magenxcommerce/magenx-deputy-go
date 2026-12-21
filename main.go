@@ -151,6 +151,9 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "bootstrap" {
 		os.Exit(runBootstrap(os.Args[2:]))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "compose" {
+		os.Exit(runCompose(os.Args[2:]))
+	}
 
 	configPath := flag.String("config", "config.yaml", "Path to config YAML file")
 	flag.Parse()

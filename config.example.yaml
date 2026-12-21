@@ -43,7 +43,8 @@ deploy:
   # Docker host with userns-remap: the host uid of the container user, e.g. "165532:165532".
   run_as: mystore
   # The commands only (pre_switch, leader, rollback) as another user, run_as still owns the release files.
-  # Empty = run_as. Docker host: "root" with allow_root_commands, for "docker compose run ... bin/magento".
+  # Empty = run_as. Docker host: "root" with allow_root_commands, for bin/magento in the stack's container:
+  # "magenx-deputy-go compose run --rm --no-deps -T -w {release_dir} magento ..." (README, Compose).
   commands_run_as: ""
   # Commands get a clean environment (HOME, USER, LOGNAME, PATH) plus these:
   # KEY=VALUE, or NAME to pass deputy's own value of NAME. The registry password is never passed.
