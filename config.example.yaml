@@ -94,6 +94,14 @@ stack:
   shared_links:
     - source: /opt/mystore/docker/.env.secrets
       target: .env.secrets
+  # deputy-stack.yaml in the bundle: server files, generated secrets and dirs the stack needs (README, Stack
+  # manifest). "-" ignores it; a bundle without it deploys as before.
+  manifest: deputy-stack.yaml
+  # server files of the manifest (default <dir>/shared); a manifest file whose target shared_links also lists
+  # is kept at that link's source instead
+  shared_dir: /opt/mystore/stack/shared
+  # the only directories below which the manifest may create dirs; set by the server, never by the bundle
+  manifest_roots: []
   # Trust anchor for the bundle and every image, never taken from the bundle.
   # Copy cosign/cosign.pub of the docker repository here.
   cosign_public_key: /etc/magenx-deputy-go/cosign.pub

@@ -238,7 +238,8 @@ Deployment behavior:
 3. checks and extracts it into the staging dir
 4. requires every image in `docker-compose.release.yml` pinned by digest and verifies each one with
    `cosign verify` (`verify-attestation --type spdxjson` with `require_sbom`)
-5. moves it to `<dir>/releases/<tag>`, links `shared_links`, checks `env_files`
+5. moves it to `<dir>/releases/<tag>`, applies the files and secrets of its [stack manifest](#stack-manifest),
+   links them and `shared_links`, checks `env_files`, then creates the manifest's dirs
 6. refuses image changes of `confirm_services` that the deploy does not confirm (bootstrap `-confirm`)
 7. `docker compose config`, picks the services (`services`, or all minus `exclude_services` and minus services
    of profiles not in `profiles`), `docker login` (optional), `pull`
@@ -279,6 +280,57 @@ failed state (the release is current then and is not deployed again):
 magenx-deputy-go bootstrap -config /etc/magenx-deputy-go/config.yaml -skip-code -stack-tag production -confirm mariadb
 systemctl restart magenx-deputy-go
 ```
+
+### Stack manifest
+
+A bundle can carry `deputy-stack.yaml` (`stack.manifest`): what the stack needs on the server besides the bundle.
+Deputy applies it on every stack deploy, before the pull, so a new server needs nothing but deputy and its config.
+Every step is idempotent and changes only what differs; no server file is ever overwritten or deleted.
+
+```yaml
+version: 1
+# server files, kept in stack.shared_dir across releases and linked into every release at path
+files:
+  - path: .env.customer
+    template: .env.customer.template   # copied when the server has none; never overwritten
+  - path: custom
+    template: custom.template          # a directory: each missing file is copied, so a release can add one
+    acl: ["u:165532:rX"]               # setfacl -R, plus default entries for files added later
+# an env file whose listed keys deputy generates once, when missing or empty, and never changes afterwards
+secrets:
+  file: .env.secrets                   # default
+  template: .env.secrets.template      # start of a missing file, e.g. empty values the operator fills in
+  generate:
+    - name: MARIADB_PASSWORD
+    - name: VARNISH_SECRET
+      length: 40                       # 16 to 256, default 32
+      charset: alnum                   # alnum (default) or hex
+# directories outside the release, only below stack.manifest_roots; ${VAR} from stack.env_files
+dirs:
+  - path: ${MAGENTO_ROOT_PATH}/shared/var/tmp
+    owner: "1${DHI_STACK_UID}"         # "user", "user:group", "uid" or "uid:gid"
+    mode: "2770"
+    acl: ["u:1${DHI_STACK_UID}:rwX"]
+```
+
+- **files**: the server copy is `stack.shared_dir/<path>`, or the source of a `stack.shared_links` entry with the
+  same target (a server that already keeps `.env.secrets` elsewhere keeps it there). Without a template the
+  server copy must exist. `owner` and `mode` apply to the server copy on every deploy; what deputy creates
+  belongs to `owner`, else to `stack.run_as`. A server copy that is a symlink is linked as it is and not changed.
+- **secrets**: an existing value is never changed, so a database keeps the password it was created with. Only
+  the names of generated keys are logged. The file is written to a new file and renamed into place, mode `0600`,
+  owned by `stack.run_as`. Deputy refuses to generate into a symlink: with SOPS (`.env.secrets` decrypted to tmpfs)
+  a generated value would be lost on reboot, so leave `generate` out there.
+- **dirs**: `path`, `owner` and `acl` may use `${VAR}` of `stack.env_files`, sourced with `/bin/sh` as
+  `stack.run_as` (the output stays in memory). An undefined variable fails the deploy. Missing parents are
+  created with the same owner and mode. Owner, mode and ACL are set on the directory itself only, never
+  recursively, so a large `pub/media` costs nothing; drift is corrected on the next deploy.
+- A path that resolves outside `stack.manifest_roots` fails the deploy: the server decides where a bundle may
+  create directories. Setuid modes and write for others are refused.
+- A failure removes the new release and leaves the running stack alone. Server files and secrets created before
+  the failure stay: they are what the next deploy would create.
+- The bundle is signed with the release key, like the compose files next to the manifest, which can already
+  mount host paths. Protect that key accordingly.
 
 ### Docker hosts
 
