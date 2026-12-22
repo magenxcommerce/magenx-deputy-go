@@ -132,10 +132,23 @@ func parseID(s string) (uint32, error) {
 	if err != nil {
 		return 0, err
 	}
-	if n == math.MaxUint32 {
-		return 0, errors.New("reserved id 4294967295")
+	// os.Lchown takes int: an id above math.MaxInt32 would turn negative on a 32-bit build, and -1 means
+	// "leave the owner as it is"
+	if n > math.MaxInt32 {
+		return 0, fmt.Errorf("id %d is above %d", n, math.MaxInt32)
 	}
 	return uint32(n), nil
+}
+
+// lchown sets the owner of p, or of the symlink p itself, to ids from parseID.
+func lchown(p string, uid, gid uint32) error {
+	if uid > math.MaxInt32 || gid > math.MaxInt32 {
+		return fmt.Errorf("chown %s: id %d:%d is above %d", p, uid, gid, math.MaxInt32)
+	}
+	if err := os.Lchown(p, int(uid), int(gid)); err != nil {
+		return fmt.Errorf("chown %s: %w", p, err)
+	}
+	return nil
 }
 
 func (id Identity) isRoot() bool { return id.UID == 0 }
@@ -152,10 +165,7 @@ func (id Identity) own(path string) error {
 	if !id.switchUser {
 		return nil
 	}
-	if err := os.Lchown(path, int(id.UID), int(id.GID)); err != nil {
-		return fmt.Errorf("chown %s: %w", path, err)
-	}
-	return nil
+	return lchown(path, id.UID, id.GID)
 }
 
 // mkdirAll is os.MkdirAll that hands every directory it creates to the identity.
