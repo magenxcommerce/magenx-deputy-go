@@ -221,14 +221,27 @@ func (c ociClient) dockerConfig(repository string) (string, error) {
 	if login == "" {
 		return "", fmt.Errorf("oci.username is set but %s is empty", c.cfg.LoginEnv)
 	}
+	return writeDockerConfig(repo.RegistryStr(), c.cfg.Username, login, Identity{})
+}
+
+// writeDockerConfig writes a docker config.json with the login of registry into a new 0700 directory,
+// handed to owner when deputy runs the command as another user, and returns it. The caller removes it.
+func writeDockerConfig(registry, username, password string, owner Identity) (string, error) {
 	dir, err := os.MkdirTemp("", "deputy-docker-config-")
 	if err != nil {
 		return "", err
 	}
-	auth := base64.StdEncoding.EncodeToString([]byte(c.cfg.Username + ":" + login))
-	b, err := json.Marshal(map[string]any{"auths": map[string]any{repo.RegistryStr(): map[string]string{"auth": auth}}})
+	file := filepath.Join(dir, "config.json")
+	auth := base64.StdEncoding.EncodeToString([]byte(username + ":" + password))
+	b, err := json.Marshal(map[string]any{"auths": map[string]any{registry: map[string]string{"auth": auth}}})
 	if err == nil {
-		err = os.WriteFile(filepath.Join(dir, "config.json"), b, 0o600)
+		err = os.WriteFile(file, b, 0o600)
+	}
+	if err == nil {
+		err = owner.own(file)
+	}
+	if err == nil {
+		err = owner.own(dir)
 	}
 	if err != nil {
 		_ = os.RemoveAll(dir)
