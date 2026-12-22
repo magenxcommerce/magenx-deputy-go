@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -189,10 +190,17 @@ func TestStackManifestRefusesSecretsThroughSymlink(t *testing.T) {
 
 func TestStackManifestDirs(t *testing.T) {
 	e, root := manifestEnv(t)
+	// only root may give a folder to another user: as any other user the test owns the folders itself
+	owner := `"1${DHI_STACK_UID}"`
+	wantUID, wantGID := uint32(165532), uint32(165532)
+	if os.Geteuid() != 0 {
+		wantUID, wantGID = uint32(os.Geteuid()), uint32(os.Getegid())
+		owner = fmt.Sprintf(`"%d:%d"`, wantUID, wantGID)
+	}
 	manifest := `version: 1
 dirs:
   - path: ${MAGENTO_ROOT_PATH}/shared/var/tmp
-    owner: "1${DHI_STACK_UID}"
+    owner: ` + owner + `
     mode: "2770"
     acl: ["u:1${DHI_STACK_UID}:rwX"]
 `
@@ -207,7 +215,7 @@ dirs:
 			t.Fatal(err)
 		}
 		st := info.Sys().(*syscall.Stat_t)
-		if st.Uid != 165532 || st.Gid != 165532 {
+		if st.Uid != wantUID || st.Gid != wantGID {
 			t.Fatalf("%s owner=%d:%d", p, st.Uid, st.Gid)
 		}
 		if info.Mode()&os.ModeSetgid == 0 || info.Mode().Perm() != 0o770 {
