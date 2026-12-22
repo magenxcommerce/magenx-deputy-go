@@ -512,19 +512,34 @@ func sortedKeys(m map[string]string) []string {
 }
 
 // verifyImages checks the cosign signature (and SBOM attestation) of every image with the configured key.
+// With stack.registry_username set, cosign gets the stack registry login through a private, temporary
+// DOCKER_CONFIG: the check runs before docker login, so a new server has no login of its own yet.
 func (d *StackDeployer) verifyImages(ctx context.Context, images map[string]string) error {
+	var env []string
+	if d.cfg.RegistryUsername != "" {
+		login := os.Getenv(d.cfg.RegistryLoginEnv)
+		if login == "" {
+			return fmt.Errorf("stack.registry_username is set but %s is empty", d.cfg.RegistryLoginEnv)
+		}
+		dir, err := writeDockerConfig(d.cfg.Registry, d.cfg.RegistryUsername, login, d.run.ID)
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(dir)
+		env = []string{"DOCKER_CONFIG=" + dir}
+	}
 	var failed []string
 	for _, svc := range sortedKeys(images) {
 		image := images[svc]
 		args := append(append([]string{"verify", "--key", d.cfg.CosignPublicKey}, d.cfg.CosignArgs...), image)
-		if err := d.run.Run(ctx, "", nil, d.cfg.CosignBinary, args...); err != nil {
+		if err := d.run.Run(ctx, "", env, d.cfg.CosignBinary, args...); err != nil {
 			log.Printf("stack: %s: signature check failed: %v", svc, err)
 			failed = append(failed, svc)
 			continue
 		}
 		if d.cfg.RequireSBOM {
 			args := append(append([]string{"verify-attestation", "--key", d.cfg.CosignPublicKey, "--type", "spdxjson"}, d.cfg.CosignArgs...), image)
-			if err := d.run.Run(ctx, "", nil, d.cfg.CosignBinary, args...); err != nil {
+			if err := d.run.Run(ctx, "", env, d.cfg.CosignBinary, args...); err != nil {
 				log.Printf("stack: %s: SBOM attestation check failed: %v", svc, err)
 				failed = append(failed, svc)
 			}

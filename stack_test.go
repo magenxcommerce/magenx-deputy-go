@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -29,6 +30,9 @@ exit 0
 
 const fakeCosign = `#!/bin/sh
 echo "cosign $*" >> "$FAKE_DIR/log"
+if [ -n "$DOCKER_CONFIG" ]; then
+  echo "cosign login $(cat "$DOCKER_CONFIG/config.json")" >> "$FAKE_DIR/log"
+fi
 if [ -s "$FAKE_DIR/cosign_fail" ] && echo "$*" | grep -Eq -f "$FAKE_DIR/cosign_fail"; then
   echo "no matching signatures" >&2
   exit 1
@@ -261,6 +265,38 @@ func TestStackDeploySuccess(t *testing.T) {
 		if order[i-1] > order[i] {
 			t.Fatalf("wrong order: verify-blob, verify, pull, up\n%s", log)
 		}
+	}
+}
+
+// The image checks run before docker login, so cosign gets the stack registry login itself: a new server has
+// no login of its own yet.
+func TestStackVerifyImagesUsesRegistryLogin(t *testing.T) {
+	e := newStackEnv(t)
+	t.Setenv("REGISTRY_PASSWORD", "token1")
+	e.deployer.cfg.RegistryUsername = "puller"
+	digest := e.addRelease("v1.0.0", nil, nil)
+
+	if err := e.deploy("v1.0.0", digest); err != nil {
+		t.Fatal(err)
+	}
+	auth := base64.StdEncoding.EncodeToString([]byte("puller:token1"))
+	want := `cosign login {"auths":{"ghcr.io":{"auth":"` + auth + `"}}}`
+	if n := strings.Count(e.log(), want); n != 3 {
+		t.Fatalf("cosign verify calls with the registry login=%d, want 3\n%s", n, e.log())
+	}
+	if m, _ := filepath.Glob(filepath.Join(os.TempDir(), "deputy-docker-config-*")); len(m) != 0 {
+		t.Fatalf("temporary docker configs left behind: %v", m)
+	}
+}
+
+func TestStackVerifyImagesNeedsRegistryPassword(t *testing.T) {
+	e := newStackEnv(t)
+	t.Setenv("REGISTRY_PASSWORD", "")
+	e.deployer.cfg.RegistryUsername = "puller"
+	digest := e.addRelease("v1.0.0", nil, nil)
+
+	if err := e.deploy("v1.0.0", digest); err == nil || !strings.Contains(err.Error(), "REGISTRY_PASSWORD is empty") {
+		t.Fatalf("err=%v", err)
 	}
 }
 
