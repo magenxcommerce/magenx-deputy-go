@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.1.2](https://github.com/magenxcommerce/magenx-deputy-go/compare/v3.1.1...v3.1.2) (2026-12-22)
+
+
+### 🐛 Bug Fixes
+
+* **test:** TestStackManifestDirs runs as a user without root ([#89](https://github.com/magenxcommerce/magenx-deputy-go/issues/89)) ([a28199b](https://github.com/magenxcommerce/magenx-deputy-go/commit/a28199bc8cc5d26390c76ea7548d247af0026c57))
+
+
+### 🚦 Maintenance
+
+* **main:** magenx-deputy-go 3.1.2-rc ([#90](https://github.com/magenxcommerce/magenx-deputy-go/issues/90)) ([308f713](https://github.com/magenxcommerce/magenx-deputy-go/commit/308f7130f01d95a81eb8e1bef75b9896ad89d56c))
+
 ## [3.1.2-rc](https://github.com/magenxcommerce/magenx-deputy-go/compare/v3.1.1...v3.1.2-rc) (2026-12-22)
 
 
