@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.1.3](https://github.com/magenxcommerce/magenx-deputy-go/compare/v3.1.2...v3.1.3) (2026-12-22)
+
+
+### 🐛 Bug Fixes
+
+* **stack:** image signature checks get the registry login on a new server ([#92](https://github.com/magenxcommerce/magenx-deputy-go/issues/92)) ([898b713](https://github.com/magenxcommerce/magenx-deputy-go/commit/898b713979a9626cf9ae28a4c8f62386c7616aa6))
+
+
+### 🚦 Maintenance
+
+* **main:** magenx-deputy-go 3.1.3-rc ([#93](https://github.com/magenxcommerce/magenx-deputy-go/issues/93)) ([b2def1f](https://github.com/magenxcommerce/magenx-deputy-go/commit/b2def1facf2e17dcda9d4d2f934dc445a823e704))
+
 ## [3.1.3-rc](https://github.com/magenxcommerce/magenx-deputy-go/compare/v3.1.2...v3.1.3-rc) (2026-12-22)
 
 
