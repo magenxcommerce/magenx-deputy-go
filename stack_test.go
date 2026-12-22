@@ -454,6 +454,9 @@ func TestStackDeployMissingEnvFile(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "env file .env.local") {
 		t.Fatalf("err=%v", err)
 	}
+	if n := e.releaseCount(); n != 0 {
+		t.Fatalf("failed release left %d dirs in releases/", n)
+	}
 }
 
 func TestStackDeployConfirmServices(t *testing.T) {

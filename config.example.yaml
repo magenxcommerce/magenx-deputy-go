@@ -43,7 +43,8 @@ deploy:
   # Docker host with userns-remap: the host uid of the container user, e.g. "165532:165532".
   run_as: mystore
   # The commands only (pre_switch, leader, rollback) as another user, run_as still owns the release files.
-  # Empty = run_as. Docker host: "root" with allow_root_commands, for "docker compose run ... bin/magento".
+  # Empty = run_as. Docker host: "root" with allow_root_commands, for bin/magento in the stack's container:
+  # "magenx-deputy-go compose run --rm --no-deps -T -w {release_dir} magento ..." (README, Compose).
   commands_run_as: ""
   # Commands get a clean environment (HOME, USER, LOGNAME, PATH) plus these:
   # KEY=VALUE, or NAME to pass deputy's own value of NAME. The registry password is never passed.
@@ -94,6 +95,14 @@ stack:
   shared_links:
     - source: /opt/mystore/docker/.env.secrets
       target: .env.secrets
+  # deputy-stack.yaml in the bundle: server files, generated secrets and dirs the stack needs (README, Stack
+  # manifest). "-" ignores it; a bundle without it deploys as before.
+  manifest: deputy-stack.yaml
+  # server files of the manifest (default <dir>/shared); a manifest file whose target shared_links also lists
+  # is kept at that link's source instead
+  shared_dir: /opt/mystore/stack/shared
+  # the only directories below which the manifest may create dirs; set by the server, never by the bundle
+  manifest_roots: []
   # Trust anchor for the bundle and every image, never taken from the bundle.
   # Copy cosign/cosign.pub of the docker repository here.
   cosign_public_key: /etc/magenx-deputy-go/cosign.pub

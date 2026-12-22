@@ -77,6 +77,15 @@ type StackConfig struct {
 	// The user needs access to the docker socket (root or group docker).
 	RunAs      string   `json:"run_as" yaml:"run_as"`
 	CommandEnv []string `json:"command_env" yaml:"command_env"`
+	// Manifest is the file of the bundle that says what the stack needs on the server (manifest.go); default
+	// deputy-stack.yaml, "-" ignores it. A bundle without it deploys as before.
+	Manifest string `json:"manifest" yaml:"manifest"`
+	// SharedDir keeps the server files of the manifest across releases (default <dir>/shared).
+	SharedDir string `json:"shared_dir" yaml:"shared_dir"`
+	// ManifestRoots are the only directories below which the manifest may create dirs (e.g. the Magento root).
+	// The server sets them, not the bundle. Empty: a manifest with dirs fails.
+	ManifestRoots []string `json:"manifest_roots" yaml:"manifest_roots"`
+	SetfaclBinary string   `json:"setfacl_binary" yaml:"setfacl_binary"`
 }
 
 var (
@@ -165,6 +174,15 @@ func (c *StackConfig) applyDefaults(brand string) {
 	if c.KeepReleases == 0 {
 		c.KeepReleases = 3
 	}
+	if c.Manifest == "" {
+		c.Manifest = defaultStackManifest
+	}
+	if c.SharedDir == "" && c.Dir != "" {
+		c.SharedDir = filepath.Join(c.Dir, "shared")
+	}
+	if c.SetfaclBinary == "" {
+		c.SetfaclBinary = "setfacl"
+	}
 }
 
 func (c StackConfig) validate() error {
@@ -185,6 +203,17 @@ func (c StackConfig) validate() error {
 	}
 	if filepath.Base(c.LockFile) != c.LockFile {
 		return errors.New("stack.lock_file must be a file name")
+	}
+	if c.Manifest != "-" && (filepath.Base(c.Manifest) != c.Manifest || !isSafeName(c.Manifest)) {
+		return errors.New(`stack.manifest must be a file name, or "-"`)
+	}
+	if !filepath.IsAbs(c.SharedDir) {
+		return errors.New("stack.shared_dir must be an absolute path")
+	}
+	for _, root := range c.ManifestRoots {
+		if !filepath.IsAbs(root) || filepath.Clean(root) == "/" {
+			return fmt.Errorf("stack.manifest_roots: %q must be an absolute path other than /", root)
+		}
 	}
 	for _, f := range append(append([]string{}, c.ComposeFiles...), c.EnvFiles...) {
 		if filepath.IsAbs(f) || escapes(filepath.ToSlash(f)) {
@@ -362,11 +391,14 @@ func (d *StackDeployer) prepareRelease(ctx context.Context, tag, name, artifactD
 	if err != nil {
 		return "", err
 	}
+	// placed is the release dir once the staging dir moved there: "return "", err" clears releaseDir before
+	// this runs, so the cleanup cannot use it
+	var placed string
 	defer func() {
 		if err != nil {
 			_ = os.RemoveAll(stagingDir)
-			if releaseDir != "" {
-				_ = os.RemoveAll(releaseDir)
+			if placed != "" {
+				_ = os.RemoveAll(placed)
 			}
 			releaseDir = ""
 		}
@@ -415,17 +447,30 @@ func (d *StackDeployer) prepareRelease(ctx context.Context, tag, name, artifactD
 	if err := os.Rename(stagingDir, target); err != nil {
 		return "", fmt.Errorf("move release into place: %w", err)
 	}
-	releaseDir = target
+	releaseDir, placed = target, target
 	if err := writeReleaseFile(d.run.ID, releaseDir, tag); err != nil {
 		return "", err
 	}
-	if err := linkSharedPaths(d.run.ID, releaseDir, d.cfg.SharedLinks); err != nil {
+	// the manifest's server files and secrets first: they may be env files
+	manifest, err := d.loadManifest(releaseDir)
+	if err != nil {
+		return "", err
+	}
+	links, err := d.applyManifestFiles(ctx, manifest, releaseDir)
+	if err != nil {
+		return "", err
+	}
+	if err := linkSharedPaths(d.run.ID, releaseDir, append(links, d.cfg.SharedLinks...)); err != nil {
 		return "", err
 	}
 	for _, f := range d.cfg.EnvFiles {
 		if _, err := os.Stat(filepath.Join(releaseDir, f)); err != nil {
-			return "", fmt.Errorf("env file %s: %w (add it to stack.shared_links when it lives on the server)", f, err)
+			return "", fmt.Errorf("env file %s: %w (add it to stack.shared_links or to the manifest's files when it lives on the server)", f, err)
 		}
+	}
+	// dirs may use ${VAR} of the env files
+	if err := d.applyManifestDirs(ctx, manifest, releaseDir); err != nil {
+		return "", err
 	}
 	return releaseDir, nil
 }
