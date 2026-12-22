@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.1.0](https://github.com/magenxcommerce/magenx-deputy-go/compare/v3.0.0...v3.1.0) (2026-12-22)
+
+
+### 🚀 Features
+
+* stack manifest and compose subcommand ([#82](https://github.com/magenxcommerce/magenx-deputy-go/issues/82)) ([91e280e](https://github.com/magenxcommerce/magenx-deputy-go/commit/91e280e8873f94e062d8740a14396d4512204f75))
+
+
+### 🚦 Maintenance
+
+* **main:** magenx-deputy-go 3.1.0-rc ([#83](https://github.com/magenxcommerce/magenx-deputy-go/issues/83)) ([c6bf2fe](https://github.com/magenxcommerce/magenx-deputy-go/commit/c6bf2fec662c6dae847cf599eececffe3124a7f4))
+
 ## [3.1.0-rc](https://github.com/magenxcommerce/magenx-deputy-go/compare/v3.0.0...v3.1.0-rc) (2026-12-22)
 
 
