@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.1.1](https://github.com/magenxcommerce/magenx-deputy-go/compare/v3.1.0...v3.1.1) (2026-12-22)
+
+
+### 🐛 Bug Fixes
+
+* refuse uids and gids above 2147483647 before chown ([#86](https://github.com/magenxcommerce/magenx-deputy-go/issues/86)) ([20d2e2c](https://github.com/magenxcommerce/magenx-deputy-go/commit/20d2e2cb78187b5aedf4381dcc99288c6aaabf97))
+
+
+### 🚦 Maintenance
+
+* **main:** magenx-deputy-go 3.1.1-rc ([#87](https://github.com/magenxcommerce/magenx-deputy-go/issues/87)) ([be44a56](https://github.com/magenxcommerce/magenx-deputy-go/commit/be44a5605088170e9d5c86743d88e54452cd8bf8))
+
 ## [3.1.1-rc](https://github.com/magenxcommerce/magenx-deputy-go/compare/v3.1.0...v3.1.1-rc) (2026-12-22)
 
 
