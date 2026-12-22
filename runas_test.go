@@ -179,3 +179,33 @@ func TestDeployAsOtherUser(t *testing.T) {
 		}
 	}
 }
+
+func TestParseIDFitsInt32(t *testing.T) {
+	for in, want := range map[string]uint32{"0": 0, "165532": 165532, "2147483647": 2147483647} {
+		if got, err := parseID(in); err != nil || got != want {
+			t.Fatalf("parseID(%q) = %d, %v", in, got, err)
+		}
+	}
+	// os.Lchown takes int: these would not fit on a 32-bit build (4294967295 also is the reserved -1)
+	for _, in := range []string{"2147483648", "4294967295", "4294967296", "-1", "x"} {
+		if got, err := parseID(in); err == nil {
+			t.Fatalf("parseID(%q) = %d, want an error", in, got)
+		}
+	}
+}
+
+func TestLchownRefusesIDAboveInt32(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "f")
+	if err := os.WriteFile(p, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := lchown(p, 1<<31, 0); err == nil {
+		t.Fatal("uid 2147483648 accepted")
+	}
+	if err := lchown(p, 0, 1<<31); err == nil {
+		t.Fatal("gid 2147483648 accepted")
+	}
+	if err := lchown(p, uint32(os.Geteuid()), uint32(os.Getegid())); err != nil {
+		t.Fatalf("own ids: %v", err)
+	}
+}

@@ -497,10 +497,7 @@ func chownIf(p string, owner *[2]uint32) error {
 	if owner == nil {
 		return nil
 	}
-	if err := os.Lchown(p, int(owner[0]), int(owner[1])); err != nil {
-		return fmt.Errorf("chown %s: %w", p, err)
-	}
-	return nil
+	return lchown(p, owner[0], owner[1])
 }
 
 // applyOwnerMode sets owner and mode of p (not a symlink, checked by the callers); empty keeps them.
