@@ -103,6 +103,31 @@ check), never on its command line. Registry login of deputy's own pulls is `oci`
 in the environment variable `oci.password_env` (default `REGISTRY_PASSWORD`, so one read-only PAT serves
 deputy and `stack.registry_username`). A registry on a loopback or private address is reached over http.
 
+The stack bundle is the platform's, like the stack images: with `stack.registry_username` set and
+`stack.oci_repository` on `stack.registry`, deputy pulls and checks the bundle with the stack registry login
+(`stack.registry_username`, `stack.registry_password_env`), and `oci` is the login of the shop's code only. So the
+platform and the shop can use different registries or tokens:
+
+```yaml
+oci:
+  username: acme-shop                 # deploy.oci_repository: docker.io/acme/shop-release
+  password_env: CODE_REGISTRY_PASSWORD
+stack:
+  oci_repository: ghcr.io/provider/magento-stack
+  registry: ghcr.io
+  registry_username: provider-bot
+  registry_password_env: REGISTRY_PASSWORD
+```
+
+Without `stack.registry_username`, or with the bundle on another registry, the bundle uses `oci` as before.
+
+Registries: any OCI registry with token or basic login, among them ghcr.io and Docker Hub. Name Docker Hub
+repositories `docker.io/<namespace>/<repository>`, and `stack.registry: docker.io`; deputy pulls from its API host
+(`registry-1.docker.io`) and writes the cosign login under `https://index.docker.io/v1/`, the key docker and cosign
+look Docker Hub up by. Read-only tokens: ghcr.io takes a classic PAT with `read:packages` (it reads every package
+the user can read); Docker Hub an organization access token limited to the repositories it may pull, or a
+read-only personal access token.
+
 ## Watch
 
 The service deploys what the moving tags point to: the release pipeline pushes the image and moves the tag
@@ -126,8 +151,9 @@ watch:
    release is not rolled back on every check; `GET /status` shows `failed_version` and `error`
 5. the registry answers `429`: the tag is checked again after twice the interval, doubling up to one hour
 
-The registry is read with `oci.username` and `REGISTRY_PASSWORD`, a classic PAT with `read:packages` of a user
-that may read only these packages.
+The registry is read with `oci.username` and `oci.password_env` (default `REGISTRY_PASSWORD`), the stack bundle
+with the stack registry login when it is on `stack.registry` (see above): read-only tokens that may read only these
+repositories.
 
 With `check_path` and `status_path` set to `-` deputy opens no port at all. With
 `/check`, the pipeline can ask the servers to look at once after it moved the tag, and poll `/status` until
@@ -243,7 +269,8 @@ Setup on the server:
    from the bundle: who can push to the repository could replace it.
 2. Registry login for the image pulls: log in once as the `stack.run_as` user, or set `stack.registry_username`
    and put the password in `/etc/magenx-deputy-go/env` (`REGISTRY_PASSWORD`, for ghcr.io a classic PAT with
-   `read:packages` only).
+   `read:packages` only, for Docker Hub a read-only access token). The same login pulls the stack bundle when it is
+   on `stack.registry`.
 3. List server-only files in `stack.shared_links`, e.g. `/opt/<brand>/docker/.env.secrets` where `docker.sh`
    created it; each release links to it. `stack.env_files` are passed to compose as `--env-file`.
 4. Add `stack.dir` to `ReadWritePaths=` and enable `stack` in the config.

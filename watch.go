@@ -140,6 +140,17 @@ type watcher struct {
 	lastNudge time.Time
 }
 
+// client is the registry client of t: the stack bundle with the login of stackOCIConfig, the code with oci.
+func (w *watcher) client(t *watchTarget) ociClient {
+	c := w.oci
+	if t.name == "stack" {
+		if cfg, field := stackOCIConfig(w.cfg); field != "" {
+			c.cfg, c.field = cfg, field
+		}
+	}
+	return c
+}
+
 func newWatcher(cfg Config, s *Server) *watcher {
 	w := &watcher{cfg: cfg, server: s, oci: ociClient{cfg: cfg.OCI}, nudge: make(chan struct{}, 1), now: time.Now}
 	if s.stack != nil {
@@ -185,7 +196,7 @@ func (w *watcher) check(ctx context.Context, t *watchTarget) {
 	if now.Before(t.nextCheck) {
 		return
 	}
-	digest, err := w.oci.head(ctx, t.repository, t.tag)
+	digest, err := w.client(t).head(ctx, t.repository, t.tag)
 	if err != nil {
 		var terr *transport.Error
 		if errors.As(err, &terr) && terr.StatusCode == http.StatusTooManyRequests {
@@ -213,7 +224,7 @@ func (w *watcher) check(ctx context.Context, t *watchTarget) {
 		}
 	}
 
-	a, err := resolveRelease(ctx, w.oci, t.repository, t.tag)
+	a, err := resolveRelease(ctx, w.client(t), t.repository, t.tag)
 	if err != nil {
 		w.setStatus(t, now, "", err)
 		log.Printf("watch %s: %v", t.name, err)

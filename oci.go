@@ -53,11 +53,21 @@ func (a ociArtifact) SignedRef() string { return a.Repository + "@" + a.Manifest
 
 type ociClient struct {
 	cfg OCIConfig
+	// field names the config of the login in errors: oci.username, or stack.registry_username for the stack
+	// bundle (stackOCIConfig). Empty is oci.username.
+	field string
 	// transport replaces the default transport in tests.
 	transport http.RoundTripper
 }
 
 // login is the value of oci.password_env: it only goes into the registry auth, never into errors or logs.
+func (c ociClient) usernameField() string {
+	if c.field == "" {
+		return "oci.username"
+	}
+	return c.field
+}
+
 func (c ociClient) login() string {
 	if c.cfg.LoginEnv == "" {
 		return ""
@@ -73,7 +83,7 @@ func (c ociClient) options(ctx context.Context) ([]remote.Option, error) {
 	if c.cfg.Username != "" {
 		login := c.login()
 		if login == "" {
-			return nil, fmt.Errorf("oci.username is set but %s is empty", c.cfg.LoginEnv)
+			return nil, fmt.Errorf("%s is set but %s is empty", c.usernameField(), c.cfg.LoginEnv)
 		}
 		opts = append(opts, remote.WithAuth(&authn.Basic{Username: c.cfg.Username, Password: login}))
 	}
@@ -219,7 +229,7 @@ func (c ociClient) dockerConfig(repository string) (string, error) {
 	}
 	login := c.login()
 	if login == "" {
-		return "", fmt.Errorf("oci.username is set but %s is empty", c.cfg.LoginEnv)
+		return "", fmt.Errorf("%s is set but %s is empty", c.usernameField(), c.cfg.LoginEnv)
 	}
 	return writeDockerConfig(repo.RegistryStr(), c.cfg.Username, login, Identity{})
 }
@@ -233,7 +243,7 @@ func writeDockerConfig(registry, username, password string, owner Identity) (str
 	}
 	file := filepath.Join(dir, "config.json")
 	auth := base64.StdEncoding.EncodeToString([]byte(username + ":" + password))
-	b, err := json.Marshal(map[string]any{"auths": map[string]any{registry: map[string]string{"auth": auth}}})
+	b, err := json.Marshal(map[string]any{"auths": map[string]any{dockerConfigKey(registry): map[string]string{"auth": auth}}})
 	if err == nil {
 		err = os.WriteFile(file, b, 0o600)
 	}
@@ -248,6 +258,45 @@ func writeDockerConfig(registry, username, password string, owner Identity) (str
 		return "", fmt.Errorf("write registry login for cosign: %w", err)
 	}
 	return dir, nil
+}
+
+// dockerConfigKey is the auths key of registry in a docker config.json. Docker Hub (docker.io, index.docker.io)
+// is looked up as https://index.docker.io/v1/ by docker and by cosign's keychain, any other registry by its host.
+func dockerConfigKey(registry string) string {
+	if reg, err := name.NewRegistry(registry); err == nil && reg.RegistryStr() == name.DefaultRegistry {
+		return authn.DefaultAuthKey
+	}
+	return registry
+}
+
+// stackOCIConfig is the login of deputy's stack bundle pulls. The bundle and the stack images are the platform's:
+// with stack.registry_username set and the bundle on stack.registry, the stack registry login serves both, and
+// oci stays the login of the shop's code (deploy.oci_repository), which may be on another registry or need
+// another token. Otherwise the bundle uses oci, as before.
+func stackOCIConfig(cfg Config) (OCIConfig, string) {
+	if cfg.Stack.RegistryUsername == "" || !sameRegistry(cfg.Stack.OCIRepository, cfg.Stack.Registry) {
+		return cfg.OCI, ""
+	}
+	return OCIConfig{Username: cfg.Stack.RegistryUsername, LoginEnv: cfg.Stack.RegistryLoginEnv}, "stack.registry_username"
+}
+
+// stackOCIClient pulls the stack bundle with the login of stackOCIConfig.
+func stackOCIClient(cfg Config) ociClient {
+	c, field := stackOCIConfig(cfg)
+	return ociClient{cfg: c, field: field}
+}
+
+// sameRegistry reports whether repository is on registry, Docker Hub's names (docker.io, index.docker.io) as one.
+func sameRegistry(repository, registry string) bool {
+	repo, err := name.NewRepository(repository)
+	if err != nil {
+		return false
+	}
+	reg, err := name.NewRegistry(registry)
+	if err != nil {
+		return false
+	}
+	return repo.RegistryStr() == reg.RegistryStr()
 }
 
 // validateOCIRepository checks a repository name from the config: registry/path, no tag or digest.
