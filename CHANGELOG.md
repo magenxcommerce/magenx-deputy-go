@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.4-rc](https://github.com/magenxcommerce/magenx-deputy-go/compare/v3.1.3...v3.1.4-rc) (2026-12-23)
+
+
+### 🐛 Bug Fixes
+
+* Docker Hub logins for cosign, stack bundle with the stack registry login ([#95](https://github.com/magenxcommerce/magenx-deputy-go/issues/95)) ([d6be829](https://github.com/magenxcommerce/magenx-deputy-go/commit/d6be829b134dc2ee16971b2d29ae44f8a1e624c2))
+
 ## [3.1.3](https://github.com/magenxcommerce/magenx-deputy-go/compare/v3.1.2...v3.1.3) (2026-12-22)
 
 
