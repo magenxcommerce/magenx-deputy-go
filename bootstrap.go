@@ -137,7 +137,7 @@ func deployCodeRelease(ctx context.Context, cfg Config, s *Server, a ociArtifact
 }
 
 func bootstrapStack(ctx context.Context, cfg Config, s *Server, opts bootstrapOptions) error {
-	a, err := resolveRelease(ctx, ociClient{cfg: cfg.OCI}, cfg.Stack.OCIRepository, opts.StackTag)
+	a, err := resolveRelease(ctx, stackOCIClient(cfg), cfg.Stack.OCIRepository, opts.StackTag)
 	if err != nil {
 		return err
 	}

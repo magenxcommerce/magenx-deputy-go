@@ -249,7 +249,7 @@ type StackDeployer struct {
 }
 
 func newStackDeployer(cfg Config, run Runner) *StackDeployer {
-	return &StackDeployer{cfg: cfg.Stack, hc: cfg.HealthCheck, run: run, oci: ociClient{cfg: cfg.OCI}, sigRun: run}
+	return &StackDeployer{cfg: cfg.Stack, hc: cfg.HealthCheck, run: run, oci: stackOCIClient(cfg), sigRun: run}
 }
 
 // checkTools fails early when docker, cosign or the public key are missing.
